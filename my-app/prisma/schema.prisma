@@ -1,0 +1,219 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// 用户恐慌指数记录
+model FearGreedIndex {
+  id        String   @id @default(cuid())
+  value     Int      // 0-100 恐慌指数值
+  label     String   // 情绪标签：极度恐慌、恐慌、中性、贪婪、极度贪婪
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// 利率数据
+model InterestRate {
+  id          String   @id @default(cuid())
+  country     String   // "US" | "CN"
+  rate        Float    // 利率值
+  date        DateTime // 利率日期
+  source      String   // 数据来源
+  createdAt   DateTime @default(now())
+  
+  @@index([country, date])
+}
+
+// 投资新闻
+model InvestmentNews {
+  id          String   @id @default(cuid())
+  title       String
+  content     String?
+  source      String
+  url         String?
+  publishedAt DateTime
+  category    String   // "美联储", "中国央行", "市场", "其他"
+  createdAt   DateTime @default(now())
+  
+  @@index([category, publishedAt])
+}
+
+// 股票/基金历史数据
+model StockData {
+  id        String   @id @default(cuid())
+  symbol    String   // 股票/基金代码
+  name      String?  // 名称
+  date      DateTime // 数据日期
+  open      Float
+  high      Float
+  low       Float
+  close     Float
+  volume    BigInt?
+  createdAt DateTime @default(now())
+  
+  @@unique([symbol, date])
+  @@index([symbol, date])
+}
+
+// 分位数分析结果
+model PercentileAnalysis {
+  id          String   @id @default(cuid())
+  symbol      String   // 股票/基金代码
+  startDate   DateTime // 分析开始日期
+  endDate     DateTime // 分析结束日期
+  percentile30 Float   // 30分位数
+  percentile50 Float   // 50分位数（中位数）
+  percentile70 Float   // 70分位数
+  currentPrice Float   // 当前价格
+  createdAt   DateTime @default(now())
+}
+
+// 量化交易策略
+model TradingStrategy {
+  id          String   @id @default(cuid())
+  name        String   // 策略名称
+  description String?  // 策略描述
+  symbol      String   // 交易标的
+  strategyType String  // 策略类型: MA_CROSS, MACD, RSI, KDJ, CUSTOM
+  parameters  String   // JSON格式的策略参数
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  backtests   BacktestResult[]
+  signals     TradingSignal[]
+}
+
+// 回测结果
+model BacktestResult {
+  id              String   @id @default(cuid())
+  strategyId      String
+  strategy        TradingStrategy @relation(fields: [strategyId], references: [id], onDelete: Cascade)
+  startDate       DateTime
+  endDate         DateTime
+  initialCapital  Float    // 初始资金
+  finalCapital    Float    // 最终资金
+  totalReturn     Float    // 总收益率
+  annualizedReturn Float   // 年化收益率
+  maxDrawdown     Float    // 最大回撤
+  sharpeRatio     Float    // 夏普比率
+  winRate         Float    // 胜率
+  totalTrades     Int      // 总交易次数
+  profitFactor    Float    // 盈亏比
+  trades          String   // JSON格式的交易记录
+  equityCurve     String   // JSON格式的权益曲线
+  createdAt       DateTime @default(now())
+}
+
+// 交易信号
+model TradingSignal {
+  id          String   @id @default(cuid())
+  strategyId  String
+  strategy    TradingStrategy @relation(fields: [strategyId], references: [id], onDelete: Cascade)
+  symbol      String
+  signalType  String   // BUY, SELL, HOLD
+  price       Float    // 触发价格
+  volume      Int?     // 建议交易量
+  confidence  Float    // 置信度 0-1
+  indicators  String?  // 当时的指标值 JSON
+  executed    Boolean  @default(false)
+  executedAt  DateTime?
+  createdAt   DateTime @default(now())
+  performance SignalPerformance[]
+}
+
+// 模拟持仓
+model MockPosition {
+  id          String   @id @default(cuid())
+  symbol      String
+  strategyId  String?
+  quantity    Int      // 持仓数量
+  avgPrice    Float    // 平均成本
+  currentPrice Float   // 当前价格
+  unrealizedPnl Float // 未实现盈亏
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@unique([symbol, strategyId])
+}
+
+// 模拟交易记录
+model MockTrade {
+  id          String   @id @default(cuid())
+  symbol      String
+  strategyId  String?
+  tradeType   String   // BUY, SELL
+  quantity    Int
+  price       Float
+  totalAmount Float
+  pnl         Float?   // 盈亏（卖出时）
+  tradeDate   DateTime @default(now())
+}
+
+// 数据源日志
+model DataSourceLog {
+  id        String   @id @default(cuid())
+  source    String   // yahoo, alphavantage, polygon, tushare
+  status    String   // success, failed
+  latency   Int?     // 响应时间(ms)
+  error     String?  // 错误信息
+  symbol    String?  // 测试的股票代码
+  timestamp DateTime @default(now())
+  
+  @@index([source, timestamp])
+  @@index([source, status])
+}
+
+// 信号表现追踪
+model SignalPerformance {
+  id             String   @id @default(cuid())
+  signalId       String
+  signal         TradingSignal @relation(fields: [signalId], references: [id])
+  expectedReturn Float    // 预期收益
+  actualReturn   Float    // 实际收益
+  accuracy       Float    // 准确性 0-1
+  evaluatedAt    DateTime // 评估时间（信号发出后N天）
+  createdAt      DateTime @default(now())
+  
+  @@index([signalId])
+  @@index([createdAt])
+}
+
+// 策略监控警报
+model StrategyAlert {
+  id         String   @id @default(cuid())
+  strategyId String
+  alertType  String   // performance_decay, data_quality, overfitting, etc.
+  severity   String   // low, medium, high, critical
+  message    String
+  metadata   String?  // JSON格式的额外信息
+  resolved   Boolean  @default(false)
+  resolvedAt DateTime?
+  createdAt  DateTime @default(now())
+  
+  @@index([strategyId, resolved])
+  @@index([severity, createdAt])
+}
+
+// 数据质量问题记录
+model DataQualityIssue {
+  id        String   @id @default(cuid())
+  symbol    String
+  issueType String   // price_gap, volume_anomaly, ohlc_error, missing_data
+  severity  String   // low, medium, high, critical
+  date      DateTime // 问题发生的日期
+  message   String
+  metadata  String?  // JSON格式的详细信息
+  fixed     Boolean  @default(false)
+  fixedAt   DateTime?
+  createdAt DateTime @default(now())
+  
+  @@index([symbol, date])
+  @@index([issueType, severity])
+}
